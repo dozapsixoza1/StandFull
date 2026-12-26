@@ -129,7 +129,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install server dependencies
-        run: python3 -m pip install "protobuf>=7.35.1"
+        run: python3 -m pip install "protobuf>=7.35.1" "cryptography>=44.0.0"
       - name: Start local RPC and Photon servers
         run: |
           mkdir -p "$RUNNER_TEMP/standfull-data"
