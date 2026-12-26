@@ -75,7 +75,7 @@ def main():
         f_2=exponent,
         f_3=client_iv,
     )
-    encrypted_param = rpc.BinaryValue(
+    initial_encrypted_param = rpc.BinaryValue(
         isNull=False,
         one=rpc026.aes_cbc_encrypt(
             rpc026.INITIAL_KEY, rpc026.INITIAL_IV, hello.SerializeToString()
