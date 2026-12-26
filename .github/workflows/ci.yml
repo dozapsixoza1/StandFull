@@ -119,3 +119,47 @@ jobs:
               assert target.is_file(), f"missing site asset: {ref}"
           print("public checks ok")
           PY
+
+  server-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install server dependencies
+        run: python3 -m pip install "protobuf>=7.35.1"
+      - name: Start local RPC and Photon servers
+        run: |
+          mkdir -p "$RUNNER_TEMP/standfull-data"
+          python3 server/run.py \
+            --host 127.0.0.1 --port 2222 \
+            --photon-host 127.0.0.1 --photon-bind 127.0.0.1 --photon-port 5055 \
+            --data "$RUNNER_TEMP/standfull-data/players.json" \
+            --data-dir "$RUNNER_TEMP/standfull-data" \
+            --accounts "$RUNNER_TEMP/standfull-data/accounts.sqlite3" \
+            --admin "$RUNNER_TEMP/standfull-data/admin.json" \
+            > "$RUNNER_TEMP/standfull-server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/standfull-server.pid"
+          for attempt in $(seq 1 30); do
+            if python3 -c 'import socket; s=socket.create_connection(("127.0.0.1",2222),0.3); s.close()' 2>/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/standfull-server.log"
+          exit 1
+      - name: Test RPC authentication, profile, inventory and settings
+        run: python3 tools/test_rpc_client.py 127.0.0.1 2222
+      - name: Test Photon lobby, rooms and multiplayer events
+        run: python3 tools/test_photon_client.py 127.0.0.1 5055
+      - name: Show server log on failure
+        if: failure()
+        run: cat "$RUNNER_TEMP/standfull-server.log" || true
+      - name: Stop local servers
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/standfull-server.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/standfull-server.pid")" 2>/dev/null || true
+          fi
