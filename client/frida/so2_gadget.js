@@ -1190,6 +1190,26 @@ function initNative() {
       log("SetBoltIp hook error " + e);
     }
   }
+  // Production 0.26 enables TLS and selects port 2223. Our private RPC
+  // listener speaks the documented plain-TCP framing on port 2222, so force
+  // the environment builder's transport-security flag off before it builds
+  // the connection settings.
+  if (VERSION_CFG.version === "0.26.0" && VERSION_CFG.tlsSetter != null) {
+    try {
+      Interceptor.attach(base.add(VERSION_CFG.tlsSetter), {
+        onEnter: function (args) {
+          const requested = args[1].toInt32();
+          if (requested !== 0) {
+            args[1] = ptr(0);
+            log("RPC TLS mode override: " + requested + " -> 0 (private TCP)");
+          }
+        },
+      });
+      log("RPC TLS mode hook installed");
+    } catch (e) {
+      log("RPC TLS mode hook error " + e);
+    }
+  }
 
   NATIVE.googleReplacement = new NativeCallback(
     function (self, callback) {
