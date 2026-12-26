@@ -151,7 +151,8 @@ jobs:
           sample = b"0.26 RpcSupport hello round-trip"
           ciphertext = rpc026.aes_cbc_encrypt(rpc026.INITIAL_KEY, rpc026.INITIAL_IV, sample)
           assert rpc026.aes_cbc_decrypt(rpc026.INITIAL_KEY, rpc026.INITIAL_IV, ciphertext) == sample
-          schema.load_schema("0.26.0")
+          schema_026 = schema.load_schema("0.26.0")
+          assert schema_026.bolt.__name__ == "proto_gen.v0_26_0.bolt_0_26_0_pb2"
           assert rpc_support.FEAACCECCEAAHDC is not None
           print("0.26 RPC crypto smoke ok")
           PY
