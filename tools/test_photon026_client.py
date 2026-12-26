@@ -5,7 +5,7 @@ import sys
 
 from test_photon_client import PhotonClient
 
-APP_ID_026 = "7a5a1759-d19a-4603-89a5-63a7ac7bf297"
+APP_ID_026 = "7a5a1759d19a460389a563a7ac7bf297"
 APP_VERSION_026 = "0.26.0"
 
 
