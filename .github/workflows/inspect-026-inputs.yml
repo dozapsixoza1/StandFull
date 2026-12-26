@@ -56,13 +56,15 @@ jobs:
 
       - name: Install Android build tools
         uses: android-actions/setup-android@v3
+        with:
+          tools: ''
+          packages: 'build-tools;35.0.0'
 
       - name: Inspect APK identity and OBB layout
         env:
           RUN_ID: ${{ steps.source.outputs.run_id }}
         run: |
           set -euo pipefail
-          sdkmanager "build-tools;35.0.0" >/dev/null
           BT="$ANDROID_HOME/build-tools/35.0.0"
           APK="inputs/orig-0.26.0.apk"
           OBB="inputs/obb-0.26.0.obb"
