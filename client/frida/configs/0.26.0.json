@@ -26,5 +26,6 @@
   "boltSetIp": 48260256,
   "obbReadyCheck": 38919900,
   "obbReadyPathOffset": 80,
-  "obbReadyNameOffset": 88
+  "obbReadyNameOffset": 88,
+  "tlsSetter": 21038384
 }
