@@ -1,0 +1,109 @@
+name: Inspect Standoff 2 0.26.0 inputs
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful "Prepare Standoff 2 0.26.0 inputs" run ID
+        required: true
+        type: string
+  workflow_run:
+    workflows:
+      - Prepare Standoff 2 0.26.0 inputs
+    types:
+      - completed
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  inspect:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Select source run
+        id: source
+        env:
+          EVENT: ${{ github.event_name }}
+          MANUAL_RUN_ID: ${{ inputs.run_id }}
+          UPSTREAM_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            RUN_ID="$MANUAL_RUN_ID"
+          else
+            RUN_ID="$UPSTREAM_RUN_ID"
+          fi
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Download validated source files from Actions
+        uses: actions/download-artifact@v4
+        with:
+          name: StandFull-0.26.0-inputs
+          path: inputs
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.source.outputs.run_id }}
+
+      - name: Install Android build tools
+        uses: android-actions/setup-android@v3
+
+      - name: Inspect APK identity and OBB layout
+        env:
+          RUN_ID: ${{ steps.source.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          sdkmanager "build-tools;35.0.0" >/dev/null
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          APK="inputs/orig-0.26.0.apk"
+          OBB="inputs/obb-0.26.0.obb"
+          test -s "$APK"
+          test -s "$OBB"
+          mkdir -p report
+
+          "$BT/aapt" dump badging "$APK" > report/apk-badging.txt
+          "$BT/apksigner" verify --verbose --print-certs "$APK" > report/apk-signature.txt 2>&1 || {
+            echo "Original APK signature verification failed; see apk-signature.txt" >> report/summary.txt
+          }
+
+          python3 - "$APK" "$OBB" "$RUN_ID" > report/summary.txt <<'PY'
+          import hashlib, os, re, sys, zipfile
+          apk, obb, run_id = sys.argv[1:]
+          def sha(path):
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for block in iter(lambda: f.read(8 * 1024 * 1024), b""):
+                      h.update(block)
+              return h.hexdigest()
+          print("source_workflow_run:", run_id)
+          for path in (apk, obb):
+              print(os.path.basename(path), "bytes:", os.path.getsize(path), "sha256:", sha(path))
+          with zipfile.ZipFile(apk) as z:
+              names = set(z.namelist())
+              print("apk_entries:", len(names))
+              print("arm64_v8a:", any(n.startswith("lib/arm64-v8a/") for n in names))
+              print("armeabi_v7a:", any(n.startswith("lib/armeabi-v7a/") for n in names))
+              print("unity_il2cpp_metadata:", "assets/bin/Data/Managed/Metadata/global-metadata.dat" in names)
+              print("unity_globalgamemanagers:", "assets/bin/Data/globalgamemanagers" in names)
+          with zipfile.ZipFile(obb) as z:
+              files = [n for n in z.namelist() if not n.endswith("/")]
+              print("obb_entries:", len(files))
+              print("obb_first_entries:")
+              for name in files[:25]:
+                  print(" -", name)
+          PY
+
+          cat report/apk-badging.txt >> report/summary.txt
+          cat report/apk-signature.txt >> report/summary.txt
+          cat report/summary.txt
+
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: StandFull-0.26.0-inspection
+          path: report/
+          compression-level: 6
+          retention-days: 7
