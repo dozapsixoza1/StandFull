@@ -61,7 +61,7 @@ jobs:
       - name: Build gadget bundles
         run: |
           BUILD_DIR="$RUNNER_TEMP/frida-build"
-          for item in "0.10.11:com.danystand.v0_10_11" "0.11.0:com.danystand.v0_11_0" "0.12.0:com.danystand.v0_12_0"; do
+          for item in "0.10.11:com.danystand.v0_10_11" "0.11.0:com.danystand.v0_11_0" "0.12.0:com.danystand.v0_12_0" "0.26.0:com.axlebolt.standoff2"; do
             ver="${item%%:*}"
             pkg="${item#*:}"
             out="$RUNNER_TEMP/gadget-$ver.js"
