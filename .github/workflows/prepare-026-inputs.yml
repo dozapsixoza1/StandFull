@@ -1,0 +1,109 @@
+name: Prepare Standoff 2 0.26.0 inputs
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: HTTPS URL to the APK (defaults to the archived 0.26.0 copy)
+        required: false
+        default: "https://archive.org/download/gp-standoff-2-0.26.0/%5BGP%5D%20Standoff%202%20%280.26.0%29.apk"
+        type: string
+      obb_url:
+        description: HTTPS URL to the matching OBB (defaults to build 3132)
+        required: false
+        default: "https://archive.org/download/gp-standoff-2-0.26.0/main.3132.com.axlebolt.standoff2.obb"
+        type: string
+      apk_sha256:
+        description: Optional expected APK SHA-256
+        required: false
+        type: string
+      obb_sha256:
+        description: Optional expected OBB SHA-256
+        required: false
+        type: string
+  push:
+    paths:
+      - ".github/workflows/prepare-026-inputs.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Download APK and OBB on GitHub runner
+        env:
+          APK_URL: ${{ inputs.apk_url || 'https://archive.org/download/gp-standoff-2-0.26.0/%5BGP%5D%20Standoff%202%20%280.26.0%29.apk' }}
+          OBB_URL: ${{ inputs.obb_url || 'https://archive.org/download/gp-standoff-2-0.26.0/main.3132.com.axlebolt.standoff2.obb' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlparse
+          for key in ("APK_URL", "OBB_URL"):
+              u = urlparse(os.environ[key])
+              if u.scheme != "https" or not u.netloc:
+                  raise SystemExit(f"{key} must be a valid HTTPS URL")
+          PY
+          mkdir -p inputs
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 4 --retry-delay 3 --output inputs/orig-0.26.0.apk "$APK_URL"
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 4 --retry-delay 3 --output inputs/obb-0.26.0.obb "$OBB_URL"
+          test -s inputs/orig-0.26.0.apk
+          test -s inputs/obb-0.26.0.obb
+          ls -lh inputs
+
+      - name: Verify checksums when supplied
+        env:
+          APK_SHA256: ${{ inputs.apk_sha256 }}
+          OBB_SHA256: ${{ inputs.obb_sha256 }}
+        run: |
+          set -euo pipefail
+          cd inputs
+          if [ -n "$APK_SHA256" ]; then
+            echo "$APK_SHA256  orig-0.26.0.apk" | sha256sum -c -
+          fi
+          if [ -n "$OBB_SHA256" ]; then
+            echo "$OBB_SHA256  obb-0.26.0.obb" | sha256sum -c -
+          fi
+          sha256sum orig-0.26.0.apk obb-0.26.0.obb | tee SHA256SUMS
+
+      - name: Validate APK and OBB containers
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          apk = "inputs/orig-0.26.0.apk"
+          obb = "inputs/obb-0.26.0.obb"
+          for path in (apk, obb):
+              if not zipfile.is_zipfile(path):
+                  raise SystemExit(f"Invalid ZIP/APK container: {path}")
+              with zipfile.ZipFile(path) as z:
+                  bad = z.testzip()
+                  if bad:
+                      raise SystemExit(f"Corrupt entry in {path}: {bad}")
+                  print(path, "entries:", len(z.infolist()))
+          with zipfile.ZipFile(apk) as z:
+              names = set(z.namelist())
+              if "AndroidManifest.xml" not in names:
+                  raise SystemExit("APK has no AndroidManifest.xml")
+              if not any(n.startswith("lib/arm64-v8a/") for n in names):
+                  raise SystemExit("APK has no arm64-v8a native libraries")
+              if "assets/bin/Data/Managed/Metadata/global-metadata.dat" not in names:
+                  raise SystemExit("APK is missing Unity IL2CPP metadata")
+          with zipfile.ZipFile(obb) as z:
+              if not z.namelist():
+                  raise SystemExit("OBB archive is empty")
+          PY
+
+      - name: Upload validated inputs as a private Actions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StandFull-0.26.0-inputs
+          path: |
+            inputs/orig-0.26.0.apk
+            inputs/obb-0.26.0.obb
+            inputs/SHA256SUMS
+          compression-level: 0
+          retention-days: 7
