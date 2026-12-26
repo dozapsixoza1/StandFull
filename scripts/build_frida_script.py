@@ -43,6 +43,7 @@ def render_cfg(cfg):
         "endpointConfigOffset",
         "portSelectOffset",
         "portBOffset",
+        "tlsSetter",
         "boltSetIp",
         "staticDummyThis",
         "obbReadyCheck",

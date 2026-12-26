@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, work/server-smoke-ci]
+    branches: [main, work/server-smoke-ci, work/026-rpc-crypto-smoke]
   pull_request:
   workflow_dispatch:
 
@@ -61,7 +61,7 @@ jobs:
       - name: Build gadget bundles
         run: |
           BUILD_DIR="$RUNNER_TEMP/frida-build"
-          for item in "0.10.11:com.danystand.v0_10_11" "0.11.0:com.danystand.v0_11_0" "0.12.0:com.danystand.v0_12_0"; do
+          for item in "0.10.11:com.danystand.v0_10_11" "0.11.0:com.danystand.v0_11_0" "0.12.0:com.danystand.v0_12_0" "0.26.0:com.axlebolt.standoff2"; do
             ver="${item%%:*}"
             pkg="${item#*:}"
             out="$RUNNER_TEMP/gadget-$ver.js"
@@ -130,6 +130,32 @@ jobs:
           python-version: "3.12"
       - name: Install server dependencies
         run: python3 -m pip install "protobuf>=7.35.1" "cryptography>=44.0.0"
+      - name: Verify 0.26 RPC crypto primitives
+        run: |
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, "server")
+          from cryptography.hazmat.primitives.asymmetric import rsa, padding
+          from so2 import rpc026, schema
+          from proto_gen.v0_26_0 import rpc_support_0_26_0_pb2 as rpc_support
+
+          assert len(rpc026.INITIAL_KEY) == 16
+          assert len(rpc026.INITIAL_IV) == 16
+          private = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+          public = private.public_key().public_numbers()
+          modulus = public.n.to_bytes(128, "big")
+          exponent = public.e.to_bytes(3, "big")
+          session_key = b"standfull026key!"
+          encrypted = rpc026.rsa_encrypt_pkcs1(modulus, exponent, session_key)
+          assert private.decrypt(encrypted, padding.PKCS1v15()) == session_key
+          sample = b"0.26 RpcSupport hello round-trip"
+          ciphertext = rpc026.aes_cbc_encrypt(rpc026.INITIAL_KEY, rpc026.INITIAL_IV, sample)
+          assert rpc026.aes_cbc_decrypt(rpc026.INITIAL_KEY, rpc026.INITIAL_IV, ciphertext) == sample
+          schema_026 = schema.load_schema("0.26.0")
+          assert schema_026.bolt.__name__ == "proto_gen.v0_26_0.bolt_0_26_0_pb2"
+          assert rpc_support.FEAACCECCEAAHDC is not None
+          print("0.26 RPC crypto smoke ok")
+          PY
       - name: Start local RPC and Photon servers
         run: |
           mkdir -p "$RUNNER_TEMP/standfull-data"
@@ -150,10 +176,14 @@ jobs:
           done
           cat "$RUNNER_TEMP/standfull-server.log"
           exit 1
+      - name: Test 0.26 RpcSupport hello exchange
+        run: python3 tools/test_rpc026_hello.py 127.0.0.1 2222
       - name: Test RPC authentication, profile, inventory and settings
         run: python3 tools/test_rpc_client.py 127.0.0.1 2222
       - name: Test Photon lobby, rooms and multiplayer events
         run: python3 tools/test_photon_client.py 127.0.0.1 5055
+      - name: Test Photon 0.26 lobby, rooms and multiplayer events
+        run: python3 tools/test_photon026_client.py 127.0.0.1 5055
       - name: Show server log on failure
         if: failure()
         run: cat "$RUNNER_TEMP/standfull-server.log" || true

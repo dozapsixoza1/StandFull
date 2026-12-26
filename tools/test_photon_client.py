@@ -17,8 +17,10 @@ APP_ID = "d93f4564c41d463ed3d3cd207594ee1b"
 
 
 class PhotonClient:
-    def __init__(self, host="127.0.0.1", port=5055, user_id=None):
+    def __init__(self, host="127.0.0.1", port=5055, user_id=None, app_id=APP_ID, app_version="0.11.0"):
         self.addr = (host, port)
+        self.app_id = app_id
+        self.app_version = app_version
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("", 0))
         self.sock.settimeout(0.2)
@@ -129,7 +131,7 @@ class PhotonClient:
         init[6] = 0
         init[7] = 0
         init[8] = 0
-        app = APP_ID.encode()
+        app = self.app_id.encode()
         init[9 : 9 + len(app)] = app
         self._send_reliable(bytes(init))
 
@@ -173,7 +175,7 @@ class PhotonClient:
         rc, debug, _ = self.responses[("internal", 0)]
         assert rc != 0, "expected encryption failure response"
         # authenticate
-        self.op(230, {220: "0.11.0", 224: APP_ID, 225: self.uid})
+        self.op(230, {220: self.app_version, 224: self.app_id, 225: self.uid})
         self.expect_response(230, 0)
         print(f"connected {self.addr} as {self.uid} peerId={self.peer_id}")
 
