@@ -71,6 +71,23 @@ def main():
     alice_event = alice.expect_event(255)
     assert bob_event[254] == 2 and alice_event[254] == 2
 
+    # A different game build must not see or join 0.26.0 rooms.
+    other = PhotonClient(
+        host,
+        port,
+        user_id="0.25-outsider",
+        app_id=APP_ID_026,
+        app_version="0.25.0",
+    )
+    other.connect()
+    other.op(229, {})
+    other.expect_response(229)
+    other_list = other.expect_event(230)
+    assert "0.26-room" not in other_list.get(222, {})
+    other.op(226, {255: "0.26-room"})
+    other.expect_response(226, rc=0x7FFF - 9)
+    other.close()
+
     alice.op(253, {244: 200, 245: {"version": "0.26.0", "method": "Smoke"}, 246: 1})
     alice_rpc = alice.expect_event(200)
     bob_rpc = bob.expect_event(200)
