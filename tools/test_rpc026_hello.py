@@ -64,7 +64,7 @@ def main():
 
     if not response.HasField("rpcResponse"):
         raise AssertionError(f"unexpected hello response: {response!r}")
-    result = response.rpcResponse.return
+    result = getattr(response.rpcResponse, "return")
     if result.isNull or not result.one:
         raise AssertionError("0.26 hello returned null/empty payload")
 
