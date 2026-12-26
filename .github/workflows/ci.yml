@@ -176,6 +176,8 @@ jobs:
           done
           cat "$RUNNER_TEMP/standfull-server.log"
           exit 1
+      - name: Test 0.26 RpcSupport hello exchange
+        run: python3 tools/test_rpc026_hello.py 127.0.0.1 2222
       - name: Test RPC authentication, profile, inventory and settings
         run: python3 tools/test_rpc_client.py 127.0.0.1 2222
       - name: Test Photon lobby, rooms and multiplayer events
