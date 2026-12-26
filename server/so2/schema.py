@@ -23,7 +23,7 @@ VERSION_MODULES = {
     # wrappers are parsed with proto_gen.v0_26_0.bolt_0_26_0_pb2.
     "0.26.0": (
         "proto_gen.v0_26_0.rpc_compat_0_26_0_pb2",
-        "proto_gen.v0_15_6.v0_15_6_bolt_pb2",
+        "proto_gen.v0_26_0.bolt_0_26_0_pb2",
     ),
 }
 
